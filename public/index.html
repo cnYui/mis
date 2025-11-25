@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>生产MIS工作量评估系统</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div class="container">
+        <header>
+            <h1>生产MIS工作量评估系统</h1>
+            <p class="subtitle">基于 AI 的智能评估助手</p>
+        </header>
+
+        <main>
+            <!-- Upload Section -->
+            <section class="card upload-section">
+                <h2>1. 上传需求文档</h2>
+                <div class="upload-area" id="dropZone">
+                    <input type="file" id="fileInput" accept=".doc,.docx" hidden>
+                    <div class="upload-content">
+                        <span class="icon">📄</span>
+                        <p>点击或拖拽 Word 文档到这里</p>
+                        <p class="file-name" id="fileName"></p>
+                    </div>
+                </div>
+                <button id="startBtn" class="btn primary-btn" disabled>开始需求分析</button>
+            </section>
+
+            <!-- Loading Section -->
+            <section id="loadingSection" class="card loading-section hidden">
+                <div class="spinner"></div>
+                <p id="loadingText">正在分析需求，请稍候...</p>
+            </section>
+
+            <!-- Requirements Analysis Result Section -->
+            <section id="requirementsSection" class="card result-section hidden">
+                <div class="result-header">
+                    <h2>需求分析结果</h2>
+                </div>
+
+                <div class="report-preview" id="requirementsPreview">
+                    <!-- Requirements analysis will be rendered here -->
+                </div>
+
+                <button id="continueBtn" class="btn primary-btn">继续工作量评估</button>
+            </section>
+
+            <!-- Result Section -->
+            <section id="resultSection" class="card result-section hidden">
+                <div class="result-header">
+                    <h2>评估结果</h2>
+                    <a id="downloadBtn" href="#" class="btn secondary-btn">下载 Word 报告</a>
+                </div>
+
+                <div class="report-preview" id="reportPreview">
+                    <!-- Markdown content will be rendered here -->
+                </div>
+
+                <!-- Feedback Section -->
+                <div class="feedback-area">
+                    <h3>调整反馈</h3>
+                    <p>对评估结果不满意？输入反馈进行调整。</p>
+                    <textarea id="feedbackInput" placeholder="例如：设备管理模块的工作量应该是25人天..."></textarea>
+                    <button id="adjustBtn" class="btn secondary-btn">提交调整</button>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        const fileInput = document.getElementById('fileInput');
+        const dropZone = document.getElementById('dropZone');
+        const fileName = document.getElementById('fileName');
+        const startBtn = document.getElementById('startBtn');
+        const loadingSection = document.getElementById('loadingSection');
+        const requirementsSection = document.getElementById('requirementsSection');
+        const requirementsPreview = document.getElementById('requirementsPreview');
+        const continueBtn = document.getElementById('continueBtn');
+        const resultSection = document.getElementById('resultSection');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const reportPreview = document.getElementById('reportPreview');
+        const feedbackInput = document.getElementById('feedbackInput');
+        const adjustBtn = document.getElementById('adjustBtn');
+
+        let currentData = null;
+        let selectedFile = null;
+        let requirementsData = null;
+
+        // File Upload Handling
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        fileInput.addEventListener('change', (e) => {
+            console.log('File input changed', e.target.files);
+            if (e.target.files.length > 0) {
+                handleFileSelection(e.target.files[0]);
+            }
+        });
+
+        // Drag and Drop Support
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropZone.style.borderColor = '#2563eb';
+            dropZone.style.backgroundColor = '#eff6ff';
+        });
+
+        dropZone.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropZone.style.borderColor = '#e5e7eb';
+            dropZone.style.backgroundColor = '';
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropZone.style.borderColor = '#e5e7eb';
+            dropZone.style.backgroundColor = '';
+
+            const files = e.dataTransfer.files;
+            console.log('File dropped', files);
+            if (files.length > 0) {
+                handleFileSelection(files[0]);
+            }
+        });
+
+        function handleFileSelection(file) {
+            if (!file.name.endsWith('.doc') && !file.name.endsWith('.docx')) {
+                alert('请上传 Word 文档 (.doc, .docx)');
+                return;
+            }
+            selectedFile = file;
+            fileName.textContent = file.name;
+            startBtn.disabled = false;
+            dropZone.classList.add('has-file');
+            console.log('File selected:', file.name);
+        }
+
+        // Start Requirements Analysis
+        startBtn.addEventListener('click', async () => {
+            console.log('Start button clicked');
+            if (!selectedFile) {
+                console.error('No file selected');
+                alert('请先选择文件');
+                return;
+            }
+
+            setLoading(true, "正在分析需求，请稍候...");
+            const formData = new FormData();
+            formData.append('document', selectedFile);
+
+            try {
+                console.log('Sending request to /api/analyze...');
+                const response = await fetch('/api/analyze', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                console.log('Response status:', response.status);
+                const result = await response.json();
+                console.log('Response data:', result);
+
+                if (result.success) {
+                    requirementsData = result.data.requirements_report;
+                    displayRequirements(result);
+                } else {
+                    alert('需求分析失败: ' + (result.detail || result.message || '未知错误'));
+                }
+            } catch (error) {
+                console.error('Request failed:', error);
+                alert('请求失败: ' + error.message);
+            } finally {
+                setLoading(false);
+            }
+        });
+
+        // Continue to Effort Estimation
+        continueBtn.addEventListener('click', async () => {
+            console.log('Continue button clicked');
+            if (!requirementsData) {
+                alert('请先完成需求分析');
+                return;
+            }
+
+            setLoading(true, "正在评估工作量，请稍候...");
+
+            try {
+                console.log('Sending request to /api/estimate...');
+                const response = await fetch('/api/estimate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(requirementsData)
+                });
+
+                console.log('Response status:', response.status);
+                const result = await response.json();
+                console.log('Response data:', result);
+
+                if (result.success) {
+                    currentData = result;
+                    displayResult(result);
+                } else {
+                    alert('工作量评估失败: ' + (result.detail || result.message || '未知错误'));
+                }
+            } catch (error) {
+                console.error('Request failed:', error);
+                alert('请求失败: ' + error.message);
+            } finally {
+                setLoading(false);
+            }
+        });
+
+        // Adjust Evaluation
+        adjustBtn.addEventListener('click', async () => {
+            const feedback = feedbackInput.value.trim();
+            if (!feedback || !currentData) return;
+
+            setLoading(true, "正在根据反馈调整...");
+
+            try {
+                const response = await fetch('/api/adjust', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        feedback: feedback,
+                        currentEstimation: currentData.data.effort_estimation,
+                        requirementsReport: currentData.data.requirements_report
+                    })
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    // Update current data with new estimation
+                    currentData.data.effort_estimation = result.data.effort_estimation;
+                    currentData.download = result.download;
+                    displayResult(currentData);
+                }
+            } catch (error) {
+                alert('调整失败: ' + error.message);
+            } finally {
+                setLoading(false);
+            }
+        });
+
+        function setLoading(isLoading, text = "正在分析文档，请稍候...") {
+            if (isLoading) {
+                loadingSection.classList.remove('hidden');
+                requirementsSection.classList.add('hidden');
+                resultSection.classList.add('hidden');
+                document.getElementById('loadingText').textContent = text;
+            } else {
+                loadingSection.classList.add('hidden');
+            }
+        }
+
+        function displayRequirements(result) {
+            requirementsSection.classList.remove('hidden');
+            resultSection.classList.add('hidden');
+
+            const requirements = result.data.requirements_report;
+
+            // Format requirements for display
+            let displayText = '';
+
+            // If there's a report_markdown field, use it directly
+            if (requirements.report_markdown) {
+                displayText = requirements.report_markdown;
+            } else {
+                // Otherwise, format the function points
+                if (requirements.function_points_preliminary && requirements.function_points_preliminary.length > 0) {
+                    displayText += '功能点清单：\n\n';
+                    requirements.function_points_preliminary.forEach((fp, index) => {
+                        displayText += `${index + 1}. ${fp.function_name || fp.name || fp}\n`;
+                        if (fp.function_type) {
+                            displayText += `   类型：${fp.function_type}\n`;
+                        }
+                        if (fp.description) {
+                            displayText += `   描述：${fp.description}\n`;
+                        }
+                        displayText += '\n';
+                    });
+                } else {
+                    displayText = '需求分析结果：\n\n' + JSON.stringify(requirements, null, 2);
+                }
+            }
+
+            requirementsPreview.textContent = displayText;
+        }
+
+        function displayResult(result) {
+            resultSection.classList.remove('hidden');
+
+            const effort = result.data.effort_estimation;
+
+            // Simple Markdown rendering
+            reportPreview.textContent = effort.report_markdown;
+
+            if (result.download && result.download.url) {
+                downloadBtn.href = result.download.url;
+            }
+        }
+    </script>
+</body>
+
+</html>
