@@ -119,12 +119,41 @@ class EffortEstimationAgentChunked:
         return base_prompt
 
     def _merge_results(self, result1, result2, result3):
-        # Merge Markdown from all three parts
-        merged_markdown = (
-            result1 + "\n\n" + 
-            result2 + "\n\n" + 
-            result3
-        )
+        """
+        智能合并三个部分的结果，确保章节顺序正确：
+        1. 从 Part 3 提取第1章（估算概要）
+        2. Part 1 的内容（第2章 功能点分析）
+        3. Part 2 的内容（第3-8章）
+        4. 从 Part 3 提取第9-11章（精度分析等）
+        """
+        import re
+        
+        # 提取第1章（估算概要）- 从 Part 3 中提取
+        # 匹配 "## 1." 开头直到遇到下一个章节（## 2-9 或 ## 10-99）或文档结束
+        chapter1_match = re.search(r'(##\s*1\..*?)(?=##\s*[2-9]\.|##\s*\d{2}\.|$)', result3, re.DOTALL)
+        chapter1 = chapter1_match.group(1).strip() if chapter1_match else ""
+        
+        # 提取第9-11章（精度分析、总结、附录）- 从 Part 3 中提取
+        # 匹配从 "## 9." 开始到文档结束的所有内容
+        chapter9_onwards_match = re.search(r'(##\s*9\..*)', result3, re.DOTALL)
+        chapter9_onwards = chapter9_onwards_match.group(1).strip() if chapter9_onwards_match else ""
+        
+        # 如果没有提取到第9章，说明 Part 3 只生成了第1章，那就用剩余内容
+        if not chapter9_onwards:
+            chapter9_onwards = result3
+        
+        # 按正确顺序组装：第1章 → 第2章 → 第3-8章 → 第9-11章
+        parts = []
+        if chapter1:
+            parts.append(chapter1)
+        if result1:
+            parts.append(result1)
+        if result2:
+            parts.append(result2)
+        if chapter9_onwards:
+            parts.append(chapter9_onwards)
+        
+        merged_markdown = "\n\n".join(parts)
         
         # Construct final structure
         return {

@@ -28,6 +28,13 @@ Thumbs.db
 *.tmp
 temp/
 
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
 # 报告文件（可选，根据需要调整）
 reports/*.json
 reports/*.md

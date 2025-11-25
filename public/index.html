@@ -46,6 +46,15 @@
                     <!-- Requirements analysis will be rendered here -->
                 </div>
 
+                <!-- Adjustment Section -->
+                <div class="adjustment-area">
+                    <h3>🔧 调整与优化</h3>
+                    <p>对分析结果不满意？用自然语言描述需要调整的内容。</p>
+                    <textarea id="adjustmentInput" placeholder="例如：将'设备信息录入'的复杂度改为'复杂'，因为涉及多表关联...">
+                    </textarea>
+                    <button id="refineBtn" class="btn secondary-btn">重新生成分析</button>
+                </div>
+
                 <button id="continueBtn" class="btn primary-btn">继续工作量评估</button>
             </section>
 
@@ -79,6 +88,8 @@
         const loadingSection = document.getElementById('loadingSection');
         const requirementsSection = document.getElementById('requirementsSection');
         const requirementsPreview = document.getElementById('requirementsPreview');
+        const adjustmentInput = document.getElementById('adjustmentInput');
+        const refineBtn = document.getElementById('refineBtn');
         const continueBtn = document.getElementById('continueBtn');
         const resultSection = document.getElementById('resultSection');
         const downloadBtn = document.getElementById('downloadBtn');
@@ -169,6 +180,58 @@
                     displayRequirements(result);
                 } else {
                     alert('需求分析失败: ' + (result.detail || result.message || '未知错误'));
+                }
+            } catch (error) {
+                console.error('Request failed:', error);
+                alert('请求失败: ' + error.message);
+            } finally {
+                setLoading(false);
+            }
+        });
+
+        // Refine Requirements Analysis
+        refineBtn.addEventListener('click', async () => {
+            const instruction = adjustmentInput.value.trim();
+            if (!instruction) {
+                alert('请输入调整指令');
+                return;
+            }
+
+            if (!selectedFile) {
+                alert('请先选择文件');
+                return;
+            }
+
+            setLoading(true, "正在解析调整指令并重新生成分析...");
+
+            const formData = new FormData();
+            formData.append('document', selectedFile);
+            formData.append('user_instruction', instruction);
+
+            try {
+                console.log('Sending request to /api/refine-analysis...');
+                const response = await fetch('/api/refine-analysis', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                console.log('Response status:', response.status);
+                const result = await response.json();
+                console.log('Response data:', result);
+
+                if (result.success) {
+                    requirementsData = result.data.requirements_report;
+                    displayRequirements(result);
+
+                    // 显示提取的调整参数
+                    if (result.extracted_adjustments && result.extracted_adjustments.length > 0) {
+                        console.log('Extracted adjustments:', result.extracted_adjustments);
+                    }
+
+                    // 清空输入框
+                    adjustmentInput.value = '';
+                } else {
+                    alert('分析调整失败: ' + (result.detail || result.message || '未知错误'));
                 }
             } catch (error) {
                 console.error('Request failed:', error);

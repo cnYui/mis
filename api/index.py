@@ -11,6 +11,7 @@ from api.services.document_converter import document_converter
 from api.utils.word_generator import convert_markdown_to_word
 from api.agents.requirements_agent_chunked import requirements_agent
 from api.agents.effort_agent_chunked import effort_agent
+from api.services.adjustment_parser import adjustment_parser
 
 app = FastAPI()
 
@@ -69,6 +70,69 @@ async def analyze_requirements(document: UploadFile = File(...)):
             "data": {
                 "requirements_report": requirements_report
             }
+        }
+        
+    except Exception as e:
+        print(f"❌ Error: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/refine-analysis")
+async def refine_analysis(
+    document: UploadFile = File(...),
+    user_instruction: str = Body(..., embed=True)
+):
+    """人工调整需求分析"""
+    start_time = datetime.now()
+    
+    try:
+        if not document.filename.endswith(('.doc', '.docx')):
+            raise HTTPException(status_code=400, detail="Only Word documents are supported")
+            
+        print(f"📝 [Refine Analysis] Received adjustment instruction")
+        print(f"   Instruction: {user_instruction}")
+        
+        # 1. 读取文档
+        content = await document.read()
+        print("🔄 Converting document...")
+        conversion_result = await document_converter.convert_from_file(io.BytesIO(content))
+        bidding_document = document_converter.clean_text(conversion_result['markdown'])
+        
+        # 2. 解析用户调整指令
+        print("🔍 Parsing user adjustments...")
+        adjustments = await adjustment_parser.parse(user_instruction)
+        
+        if adjustments.get('error'):
+            return {
+                "success": False,
+                "message": adjustments['error']
+            }
+        
+        # 3. 重新执行需求分析（带调整参数）
+        print("📋 Re-analyzing requirements with adjustments...")
+        project_info = {
+            "project_name": "生产MIS系统",
+            "business_domain": "电力生产",
+            "scale": "大型"
+        }
+        req_result = await requirements_agent.execute(
+            bidding_document, 
+            project_info,
+            adjustments=adjustments
+        )
+        new_report = req_result['result']
+        
+        duration = (datetime.now() - start_time).total_seconds()
+        
+        return {
+            "success": True,
+            "message": "Analysis refined successfully",
+            "duration": duration,
+            "data": {
+                "requirements_report": new_report
+            },
+            "extracted_adjustments": adjustments.get('adjustments', [])
         }
         
     except Exception as e:
